@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/api_service.dart';
 import 'chat_widgets.dart';
 
@@ -23,6 +21,8 @@ class _ChatKelasScreenState extends State<ChatKelasScreen> {
   bool _isLoading = true;
   bool _isSending = false;
   int _lastId = 0;
+  Map<String, dynamic>? _replyingTo;
+  Map<String, dynamic>? _editingMsg;
   final _pesanController = TextEditingController();
   final _scrollController = ScrollController();
 
@@ -61,6 +61,7 @@ class _ChatKelasScreenState extends State<ChatKelasScreen> {
     Future.doWhile(() async {
       await Future.delayed(const Duration(seconds: 3));
       if (!mounted) return false;
+      if (_editingMsg != null) return mounted;
       try {
         final response = await ApiService.get(
           '/chat/kelas/${widget.kelasId}/poll?last_id=$_lastId',
@@ -84,15 +85,79 @@ class _ChatKelasScreenState extends State<ChatKelasScreen> {
     setState(() => _isSending = true);
     _pesanController.clear();
     try {
-      await ApiService.post('/chat/kelas/${widget.kelasId}', {
-        'pesan': pesan,
-      }, auth: true);
+      if (_editingMsg != null) {
+        await ApiService.put('/chat/pesan/${_editingMsg!['id']}', {
+          'pesan': pesan,
+        });
+        setState(() => _editingMsg = null);
+      } else if (_replyingTo != null) {
+        await ApiService.post('/chat/kelas/${widget.kelasId}/balas', {
+          'pesan': pesan,
+          'reply_to': _replyingTo!['id'],
+        }, auth: true);
+        setState(() => _replyingTo = null);
+      } else {
+        await ApiService.post('/chat/kelas/${widget.kelasId}', {
+          'pesan': pesan,
+        }, auth: true);
+      }
       await _loadMessages();
     } catch (e) {
       debugPrint('Error send: $e');
     } finally {
       setState(() => _isSending = false);
     }
+  }
+
+  Future<void> _deleteMessage(Map<String, dynamic> msg) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text(
+          'Hapus Pesan',
+          style: TextStyle(fontWeight: FontWeight.w700),
+        ),
+        content: const Text('Yakin ingin menghapus pesan ini?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: Color(0xFF6B7280)),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: const Text('Hapus'),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      try {
+        await ApiService.delete('/chat/pesan/${msg['id']}');
+        await _loadMessages();
+      } catch (e) {
+        debugPrint('Error delete: $e');
+      }
+    }
+  }
+
+  void _cancelAction() {
+    setState(() {
+      _replyingTo = null;
+      _editingMsg = null;
+      _pesanController.clear();
+    });
   }
 
   void _scrollToBottom() {
@@ -205,6 +270,16 @@ class _ChatKelasScreenState extends State<ChatKelasScreen> {
                         msg: msg,
                         isMe: isMe,
                         showName: showName,
+                        onReply: (m) => setState(() {
+                          _replyingTo = m;
+                          _editingMsg = null;
+                        }),
+                        onEdit: (m) => setState(() {
+                          _editingMsg = m;
+                          _replyingTo = null;
+                          _pesanController.text = m['pesan'] ?? '';
+                        }),
+                        onDelete: _deleteMessage,
                       );
                     },
                   ),
@@ -213,6 +288,9 @@ class _ChatKelasScreenState extends State<ChatKelasScreen> {
             controller: _pesanController,
             isSending: _isSending,
             onSend: _sendMessage,
+            replyingTo: _replyingTo,
+            editingMsg: _editingMsg,
+            onCancelReply: _cancelAction,
           ),
         ],
       ),

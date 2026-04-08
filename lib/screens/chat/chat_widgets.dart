@@ -42,8 +42,6 @@ class ChatBubble extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-
-            // Preview pesan
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(12),
@@ -59,9 +57,7 @@ class ChatBubble extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(height: 16),
-
-            // Balas
+            const SizedBox(height: 8),
             _MenuTile(
               icon: Icons.reply_rounded,
               label: 'Balas',
@@ -71,8 +67,6 @@ class ChatBubble extends StatelessWidget {
                 onReply(msg);
               },
             ),
-
-            // Copy
             _MenuTile(
               icon: Icons.copy_rounded,
               label: 'Salin Pesan',
@@ -81,17 +75,20 @@ class ChatBubble extends StatelessWidget {
                 Navigator.pop(ctx);
                 Clipboard.setData(ClipboardData(text: msg['pesan'] ?? ''));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Pesan disalin'),
+                  SnackBar(
+                    content: const Text('Pesan disalin'),
                     behavior: SnackBarBehavior.floating,
-                    duration: Duration(seconds: 2),
+                    backgroundColor: const Color(0xFF16A34A),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    margin: const EdgeInsets.all(16),
+                    duration: const Duration(seconds: 2),
                   ),
                 );
               },
             ),
-
-            // Edit (hanya pesan sendiri)
-            if (isMe)
+            if (isMe) ...[
               _MenuTile(
                 icon: Icons.edit_rounded,
                 label: 'Edit Pesan',
@@ -101,9 +98,6 @@ class ChatBubble extends StatelessWidget {
                   onEdit(msg);
                 },
               ),
-
-            // Hapus (hanya pesan sendiri)
-            if (isMe)
               _MenuTile(
                 icon: Icons.delete_rounded,
                 label: 'Hapus Pesan',
@@ -113,6 +107,7 @@ class ChatBubble extends StatelessWidget {
                   onDelete(msg);
                 },
               ),
+            ],
           ],
         ),
       ),
@@ -205,7 +200,6 @@ class ChatBubble extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Reply preview
                         if (replyTo != null)
                           Container(
                             margin: const EdgeInsets.fromLTRB(8, 8, 8, 0),
@@ -252,8 +246,6 @@ class ChatBubble extends StatelessWidget {
                               ],
                             ),
                           ),
-
-                        // Isi pesan
                         Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
@@ -336,6 +328,7 @@ class ChatInput extends StatelessWidget {
   final bool isSending;
   final VoidCallback onSend;
   final Map<String, dynamic>? replyingTo;
+  final Map<String, dynamic>? editingMsg;
   final VoidCallback? onCancelReply;
 
   const ChatInput({
@@ -344,11 +337,15 @@ class ChatInput extends StatelessWidget {
     required this.isSending,
     required this.onSend,
     this.replyingTo,
+    this.editingMsg,
     this.onCancelReply,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isReplying = replyingTo != null;
+    final isEditing = editingMsg != null;
+
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -357,14 +354,20 @@ class ChatInput extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Reply preview bar
-          if (replyingTo != null)
+          if (isReplying || isEditing)
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: const BoxDecoration(
-                color: Color(0xFFF0FDF4),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: isEditing
+                    ? const Color(0xFFFFFBEB)
+                    : const Color(0xFFF0FDF4),
                 border: Border(
-                  bottom: BorderSide(color: Color(0xFFBBF7D0), width: 1),
+                  bottom: BorderSide(
+                    color: isEditing
+                        ? const Color(0xFFFDE68A)
+                        : const Color(0xFFBBF7D0),
+                    width: 1,
+                  ),
                 ),
               ),
               child: Row(
@@ -373,7 +376,9 @@ class ChatInput extends StatelessWidget {
                     width: 3,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF16A34A),
+                      color: isEditing
+                          ? const Color(0xFFF59E0B)
+                          : const Color(0xFF16A34A),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -383,16 +388,22 @@ class ChatInput extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Membalas ${replyingTo!['sender'] ?? '-'}',
-                          style: const TextStyle(
+                          isEditing
+                              ? 'Edit Pesan'
+                              : 'Membalas ${replyingTo!['sender'] ?? '-'}',
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
-                            color: Color(0xFF16A34A),
+                            color: isEditing
+                                ? const Color(0xFFF59E0B)
+                                : const Color(0xFF16A34A),
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          replyingTo!['pesan'] ?? '',
+                          isEditing
+                              ? editingMsg!['pesan'] ?? ''
+                              : replyingTo!['pesan'] ?? '',
                           style: const TextStyle(
                             fontSize: 12,
                             color: Color(0xFF6B7280),
@@ -416,8 +427,6 @@ class ChatInput extends StatelessWidget {
                 ],
               ),
             ),
-
-          // Input row
           Padding(
             padding: EdgeInsets.only(
               left: 16,
@@ -437,7 +446,9 @@ class ChatInput extends StatelessWidget {
                       color: Color(0xFF111827),
                     ),
                     decoration: InputDecoration(
-                      hintText: replyingTo != null
+                      hintText: isEditing
+                          ? 'Edit pesan...'
+                          : isReplying
                           ? 'Tulis balasan...'
                           : 'Tulis pesan...',
                       hintStyle: const TextStyle(
@@ -460,8 +471,10 @@ class ChatInput extends StatelessWidget {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24),
-                        borderSide: const BorderSide(
-                          color: Color(0xFF16A34A),
+                        borderSide: BorderSide(
+                          color: isEditing
+                              ? const Color(0xFFF59E0B)
+                              : const Color(0xFF16A34A),
                           width: 1.5,
                         ),
                       ),
@@ -479,6 +492,8 @@ class ChatInput extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: isSending
                           ? const Color(0xFF16A34A).withOpacity(0.5)
+                          : isEditing
+                          ? const Color(0xFFF59E0B)
                           : const Color(0xFF16A34A),
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -493,8 +508,10 @@ class ChatInput extends StatelessWidget {
                               ),
                             ),
                           )
-                        : const Icon(
-                            Icons.send_rounded,
+                        : Icon(
+                            isEditing
+                                ? Icons.check_rounded
+                                : Icons.send_rounded,
                             color: Colors.white,
                             size: 18,
                           ),
@@ -535,7 +552,9 @@ class EmptyChat extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            nama != null ? 'Mulai percakapan\ndengan $nama' : 'Belum ada pesan',
+            nama != null
+                ? 'Mulai percakapan\ndengan $nama'
+                : 'Belum ada pesan di kelas ini',
             style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w600,
